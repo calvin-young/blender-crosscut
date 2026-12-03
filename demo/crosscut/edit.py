@@ -15,7 +15,7 @@ from PIL import Image  # noqa: E402
 
 FR = os.path.join(ROOT, "cache", "crosscut", "frames")
 OUT = os.path.join(ROOT, "out", "crosscut.mp4")
-DATE = "November 2026"
+DATE = "December 2026"
 
 
 def seg(name, **kw):
@@ -70,14 +70,14 @@ EDIT = Edit(
         Caption("Highlight, stripes or blend", "However you want to read an overlap", "good", "g2_overlaps", 0.8),
         Caption("Measure anything you cut", "Hover for the thickness; click to pin a line or aim it", "good",
                 "g3_measure", 0.4),
-        Caption("Measure an overlap", "How wide it is, right at the mouse", "good", "g4_overlap", 2.6),
+        Caption("Measure an overlap", "How far a part has to move to clear it", "good", "g4_overlap", 2.6),
         Caption("It tells you when a mesh isn't sound", "Open and inside-out parts are named as the cut reaches them",
                 "good", "g5_problems", 0.4, y=790),
         Caption("A packed build", "394 mechanical parts, packed by Bucket Builder", "amber", "h_bucket", 1.0),
         Caption("One slice through the build", "Every part's cross-section, moved along X", "amber", "i_slice", 0.4),
         Caption("Print Preview", "White powder, black fused layers: the build as the printer sees it",
                 "amber", "j_print", 0.5),
-        Caption("Layer by layer", "0.08 mm at a time, counted in the readout at the bottom", "amber", "k_top", 2.0, "k_top", 6.4),
+        Caption("Layer by layer", "0.09 mm at a time, as the MJF 5600 prints them", "amber", "k_top", 2.0, "k_top", 6.4),
     ],
 )
 

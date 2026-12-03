@@ -8,7 +8,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 CACHE=$ROOT/cache/crosscut
-CROSSCUT_TAG=${CROSSCUT_TAG:-v0.16.0}   # a released snapshot, so a reel never films work in progress
+CROSSCUT_TAG=${CROSSCUT_TAG:-v0.24.0}   # a released snapshot, so a reel never films work in progress
 ADDON=$CACHE/addon/$CROSSCUT_TAG
 BUCKET_BUILDER=${BUCKET_BUILDER:-$HOME/dev/blender-bucket-builder/bucket_builder}
 mkdir -p "$CACHE"

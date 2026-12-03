@@ -38,8 +38,11 @@ GEAR_ORANGE = (0.95, 0.60, 0.18)
 MEASURE_TEXT = 2.2                 # mm, as hatching is in Model space
 LATO_BLACK = "/usr/share/fonts/truetype/lato/Lato-Black.ttf"
 MESSAGE = "CROSSCUT"
-MSG_RISE = 8.0                     # mm over which the word appears, left to right: 100 layers
-MSG_FULL = 2.4                     # mm of whole word above that: 30 layers
+MSG_RISE = 8.0                     # mm over which the word's halftone dots appear
+MSG_FULL = 2.4                     # mm of whole word above that
+DOT_PITCH = 2.5                    # mm, the dots' grid
+DOT_FILL = 0.72                    # a dot's width, of the pitch
+OVERLAP_X = 66.0                   # the second housing's x: flanges 4 mm into each other
 HATCH_PITCH = 1.5                  # mm, for a 50 mm part: hatching is in Model space throughout
 
 S = {}                             # shared state between segments
@@ -75,11 +78,75 @@ def _lit_font():
     return bpy.data.fonts.load(LATO_BLACK)
 
 
+def _islands(bm):
+    """The face islands of a bmesh, each a list of faces."""
+    seen, out = set(), []
+    for f in bm.faces:
+        if f.index in seen:
+            continue
+        stack, isl = [f], []
+        seen.add(f.index)
+        while stack:
+            g = stack.pop()
+            isl.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h.index not in seen:
+                        seen.add(h.index)
+                        stack.append(h)
+        out.append(isl)
+    return out
+
+
+def _add_gear(bm, cx, cy, r_tip, z0, z1, teeth=10):
+    """A spur gear (trapezoid teeth, a bore) from z0 to z1, closed, into bm."""
+    m = teeth * 36
+    th = np.linspace(0.0, 2.0 * math.pi, m, endpoint=False)
+    f = (th * teeth / (2.0 * math.pi)) % 1.0
+    depth = 0.2 * r_tip
+    # tooth phase: root, flank up, tip, flank down
+    up = np.clip((f - 0.08) / 0.14, 0.0, 1.0) * (f < 0.5) + (f >= 0.5) * np.clip((0.86 - f) / 0.14, 0.0, 1.0)
+    r = r_tip - depth + depth * up
+    rb = 0.40 * r_tip
+    rings = []
+    for z in (z0, z1):
+        rings.append([bm.verts.new((cx + ri * math.cos(t), cy + ri * math.sin(t), z)) for ri, t in zip(r, th)])
+        rings.append([bm.verts.new((cx + rb * math.cos(t), cy + rb * math.sin(t), z)) for t in th])
+    o0, i0, o1, i1 = rings
+    for k in range(m):
+        j = (k + 1) % m
+        bm.faces.new((o1[k], o1[j], i1[j], i1[k]))        # top
+        bm.faces.new((o0[k], i0[k], i0[j], o0[j]))        # bottom
+        bm.faces.new((o0[k], o0[j], o1[j], o1[k]))        # outside
+        bm.faces.new((i0[k], i1[k], i1[j], i0[j]))        # bore
+
+
+def _dither_order(nx, ny, seed=7):
+    """A threshold in (0, 1) per grid cell: a 4x4 Bayer matrix (halftone dots, as the
+    printer's own black-dot halftoning) mixed with soft noise, so the dots come in
+    patches all over the word rather than in a line. Ranked, so the dot count grows
+    evenly with height."""
+    bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
+    b = bayer[np.arange(ny)[:, None] % 4, np.arange(nx)[None, :] % 4]
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:ny, 0:nx].astype(float)
+    n = np.zeros((ny, nx))
+    for _ in range(6):
+        k = rng.uniform(0.08, 0.30, 2)
+        n += np.sin(k[0] * xx * rng.choice((-1, 1)) + k[1] * yy * rng.choice((-1, 1)) + rng.uniform(0, 6.3))
+    n = (n - n.min()) / max(n.max() - n.min(), 1e-9)
+    v = 0.5 * b + 0.5 * n + 0.05 * rng.random((ny, nx))
+    order = v.ravel().argsort().argsort().reshape(ny, nx)
+    return (order + 0.5) / order.size
+
+
 def make_word():
-    """The message as a part, mixed in with the build by place_word(). Its underside is a
-    ramp along X, so the plane rising through it uncovers the word left to right, as
-    if it were being written. The ramp only moves vertices in z and is linear in x, so
-    faces stay flat and the mesh stays closed."""
+    """The message as a part, mixed in with the build by place_word(), with a gear for its O.
+    Its top MSG_FULL is the solid word; below that it stands on square pillars on a
+    DOT_PITCH grid, each starting at its own height (_dither_order), so as the layers rise
+    through it the word appears as scattered halftone dots that fill in until it reads.
+    Every pillar and letter is its own closed shell."""
+    from mathutils.bvhtree import BVHTree
     cu = bpy.data.curves.new("msg", 'FONT')
     cu.body = MESSAGE
     cu.font = _lit_font()
@@ -95,16 +162,52 @@ def make_word():
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-3)
-    bm.to_mesh(me)
-    bm.free()
-    xs = [v.co.x for v in me.vertices]
+    xs = [v.co.x for v in bm.verts]
     x0, x1 = min(xs), max(xs)
     k = min(1.0, 320.0 / (x1 - x0))      # fits the 380 mm bed
-    for v in me.vertices:
-        t = (v.co.x - x0) / (x1 - x0)
-        z = MSG_RISE + MSG_FULL if v.co.z > 0 else MSG_RISE * t
-        v.co = (v.co.x * k, v.co.y * k, z)
+    top = MSG_RISE + MSG_FULL
+    for v in bm.verts:
+        v.co = (v.co.x * k, v.co.y * k, top if v.co.z > 0 else MSG_RISE)
+    # the third letter, the O, makes way for a gear
+    bm.faces.ensure_lookup_table()
+    isl = sorted(_islands(bm), key=lambda fs: min(v.co.x for f in fs for v in f.verts))
+    o = isl[2]
+    ov = {v for f in o for v in f.verts}
+    ox = [v.co.x for v in ov]
+    oy = [v.co.y for v in ov]
+    bmesh.ops.delete(bm, geom=list(ov), context='VERTS')
+    _add_gear(bm, 0.5 * (min(ox) + max(ox)), 0.5 * (min(oy) + max(oy)),
+              0.5 * max(max(ox) - min(ox), max(oy) - min(oy)) * 1.02, MSG_RISE, top)
+    # the dots under it
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm)
+    lo = np.array([min(v.co.x for v in bm.verts), min(v.co.y for v in bm.verts)])
+    hi = np.array([max(v.co.x for v in bm.verts), max(v.co.y for v in bm.verts)])
+    nx, ny = (int(c) + 1 for c in (hi - lo) / DOT_PITCH)
+    thr = _dither_order(nx, ny)
+    h = 0.5 * DOT_PITCH * DOT_FILL
+
+    def inside(x, y):
+        hit = tree.ray_cast(Vector((x, y, top + 1.0)), Vector((0, 0, -1)), top + 2.0)
+        return hit[0] is not None
+
+    dots = 0
+    for j in range(ny):
+        for i in range(nx):
+            cx, cy = lo[0] + (i + 0.5) * DOT_PITCH, lo[1] + (j + 0.5) * DOT_PITCH
+            if not all(inside(cx + a, cy + b) for a, b in ((0, 0), (-h, -h), (h, -h), (h, h), (-h, h))):
+                continue
+            z0 = MSG_RISE * thr[j, i]
+            vs = [bm.verts.new((cx + a, cy + b, z)) for z in (z0, MSG_RISE) for a, b in ((-h, -h), (h, -h), (h, h), (-h, h))]
+            for q in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+                bm.faces.new([vs[n] for n in q])
+            dots += 1
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
     me.update()
+    C.log(f"message: {dots} dots on a {DOT_PITCH} mm grid")
     word = bpy.data.objects.new("message", me)
     word.color = (0.25, 0.25, 0.27, 1.0)
     bpy.context.scene.collection.objects.link(word)
@@ -299,7 +402,7 @@ P6 = orbit((0, 0, 0), 190, 74, -10)                 # the tumbling plane ends he
 P7 = orbit((34, 0, 0), 62, 88, 0)                   # close on the overlap
 P8 = orbit((0, 0, 1), 108, 84, 0)                   # a housing's section, nearly face-on
 P9 = orbit((47, 0, 0), 175, 84, 0)                  # a second housing sliding into it
-P10 = orbit((29, 0, -5), 44, 88, 0)                 # close on their overlap
+P10 = orbit((33, 0, -5), 44, 88, 0)                 # close on their overlap
 HERO = ((-30, 10, FLOOR + 26), 210, 52, 25)         # the title card's close-up
 
 
@@ -623,22 +726,25 @@ def seg_measure():
 
 
 def seg_measure_overlap():
-    """New: Measure on an overlap: a second housing slides into the first."""
+    """New: Measure on an overlap: a second housing slides into the first, its flange 4 mm into
+    the other's. Narrower than the flanges are thick, so the width at the mouse is the
+    horizontal one: how far the part has to move to clear the other."""
     dr = importlib.import_module(CC + ".draw")
     s = cc()
     right = S["housings"][2]
     yield from tween(P8, P9, frames(0.9))
     n = frames(1.3)
     for i in range(n):
-        right.location.x = lerp(95.0, 58.0, ease_out((i + 1) / n, 3))
+        right.location.x = lerp(95.0, OVERLAP_X, ease_out((i + 1) / n, 3))
         yield
     yield from hold(frames(0.3))
     yield from tween(P9, P10, frames(1.1))
     s.measure_max = False                    # on a plain rectangle its "max" reads shorter than the width
     dr.measure_start()
-    _mouse["xy"] = px(38, 3)
-    yield from mouse_path(_mouse["xy"], px(26, -6.5), 1.1)
-    yield from mouse_path(_mouse["xy"], px(32, -6.5), 1.2, ease=smooth)
+    _mouse["xy"] = px(44, 3)
+    yield from mouse_path(_mouse["xy"], px(31.8, -6.5), 1.1)
+    yield from mouse_path(_mouse["xy"], px(33.6, -6.5), 1.2, ease=smooth)
+    C.log(f"overlap measure: {dr._measure['text']!r} {dr._measure['ltext']!r}")
     yield from hold(frames(1.2))
     _mouse.clear()
     C.remove_overlay(_draw_pointer)
@@ -724,7 +830,7 @@ def seg_bucket():
 
 
 def layer_z(k):
-    return FLOOR + 0.08 * k
+    return FLOOR + S["lt"] * k
 
 
 def seg_slice():
@@ -765,7 +871,7 @@ def seg_slice():
 def seg_hero():
     """A close-up of a section through the build for the title card: not in the timeline."""
     s = cc()
-    keep = s.mode, s.orientation, s.offset, s.flip, s.cap_style, s.show_readout, s.outline
+    keep = s.mode, s.orientation, s.offset, s.flip, s.cap_style, s.outline
     st = bpy.context.scene.bucket_builder
     st.monitor_volume = False
     S["bed"].hide_set(True)
@@ -774,7 +880,6 @@ def seg_hero():
     sp.overlay.show_axis_x = sp.overlay.show_axis_y = False
     sp.overlay.show_face_orientation = False
     sp.overlay.show_text = False
-    s.show_readout = False
     s.mode = 'SECTION'
     s.orientation = 'Z'
     s.flip = False
@@ -792,7 +897,7 @@ def seg_hero():
     sp.overlay.show_axis_x = sp.overlay.show_axis_y = True
     sp.overlay.show_face_orientation = True
     sp.overlay.show_text = True
-    s.mode, s.orientation, s.offset, s.flip, s.cap_style, s.show_readout, s.outline = keep
+    s.mode, s.orientation, s.offset, s.flip, s.cap_style, s.outline = keep
 
 
 def _offset_for(z):
@@ -805,20 +910,23 @@ def print_setup():
     sp = C.space()
     word = make_word()
     bpy.context.view_layer.update()
-    S["word_k"] = int(round((place_word(word) - FLOOR) / 0.08))
+    S["lt"] = lt = importlib.import_module(CC + ".engine").printer_layer(bpy.context.scene)[0]
+    C.log(f"layer thickness {lt} mm")
+    S["word_k"] = int(round((place_word(word) - FLOOR) / lt))
     s.mode = 'SECTION'
     s.orientation = 'Z'
     s.flip = False
-    s.step = 0.08
-    S["n_layers"] = int(round(S["bed_h"] / 0.08))
+    s.step = lt
+    S["n_layers"] = int(round(S["bed_h"] / lt))
     sp.overlay.show_floor = False
     sp.overlay.show_axis_x = sp.overlay.show_axis_y = False
-    s.ui_settings = True
     s.ui_print_preview = True
+    # Bucket Builder's volume check would only complain about the message among the parts
+    bpy.context.scene.bucket_builder.monitor_volume = False
 
 
 def set_layer(k):
-    cc().offset = _offset_for(layer_z(k) + 0.04)
+    cc().offset = _offset_for(layer_z(k) + 0.4 * S["lt"])     # the panel's Layer reads k
 
 
 def seg_print():
@@ -866,13 +974,14 @@ def seg_top():
 
 
 def seg_word():
-    """The layers write the message, among the parts."""
+    """The layers write the message, among the parts: halftone dots that fill in, then the word."""
     k0 = S["k"]
-    rise = int(MSG_RISE / 0.08)
-    for k in range(k0, k0 + rise):
-        set_layer(k)
+    rise = int(MSG_RISE / S["lt"])
+    n = frames(4.5)                          # a little slower than a layer a frame: watch it fill in
+    for i in range(n):
+        set_layer(k0 + int(round(rise * (i + 1) / n)))
         yield
-    for k in range(k0 + rise, k0 + int((MSG_RISE + MSG_FULL) / 0.08)):   # slower: time to read it
+    for k in range(k0 + rise, k0 + int((MSG_RISE + MSG_FULL) / S["lt"])):   # slower: time to read it
         set_layer(k)
         yield
         yield
