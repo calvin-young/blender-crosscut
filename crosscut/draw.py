@@ -1449,7 +1449,8 @@ def _draw_inside_out(context, rv3d, targets, depsgraph, depth_test, alpha=1.0):
 
 def _scan_issues(context, s, caps, rv3d=None):
     """The readout's problem lists for parts the planes go through, when no cut faces are drawn
-    (Backfaces, Wireframe): it warns about them whatever the fill, and still shows inside-out parts red."""
+    (Backfaces, Wireframe): it warns about them whatever the fill, and still shows inside-out parts red.
+    Open sections aren't listed: with nothing filled, no gap is filled in by guesswork."""
     info = {"count": 0, "open": [], "open_mesh": [], "inside_out": [], "mixed_normals": []}
     bad = {}
     try:
@@ -1465,6 +1466,7 @@ def _scan_issues(context, s, caps, rv3d=None):
             if _note_issues(info, t, depsgraph, n_open, n_open > 0 or engine.is_open_mesh(t, depsgraph),
                             engine.is_oriented(t, depsgraph)):
                 bad[t.key] = t
+    info["open"] = []
     if rv3d is not None:
         xray = _xray(context.space_data.shading)
         _draw_inside_out(context, rv3d, bad.values(), depsgraph, 'NONE' if xray else 'LESS_EQUAL',
@@ -2017,7 +2019,7 @@ def draw_view():
                 "inside_out": [], "mixed_normals": []}
         # Blender only applies viewport clipping in Solid and Wireframe shading
         clips = shading_type in {'SOLID', 'WIREFRAME'}
-        info["shading_note"] = bool(caps) and not clips
+        info["shading_note"] = (ours or bool(rv3d.use_clip_planes)) and not clips
         plane_shown = ours and s.plane_display != 'NONE' and context.space_data.overlay.show_overlays
         quads = _frame_quads(context, s, caps) if plane_shown and caps else []
         if quads and s.plane_display in {'TINT', 'HATCH'}:

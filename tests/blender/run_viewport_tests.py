@@ -355,6 +355,62 @@ def section_caps(view):
 
 
 @test
+def material_preview(view):
+    """Clip and Measure in Material Preview, where Blender doesn't clip: no traceback, a clear warning."""
+    T = "material_preview"
+    scene = new_scene("cc-matprev")
+    box("part-001", (60, 60, 60))
+    s = scene.crosscut
+    view.look((0, 0, 0), 300, (50, 0, 30))
+    settings(s, cap_style='SOLID')
+    view.space.shading.type = 'MATERIAL'
+    yield 0.3
+    err = ""
+    try:
+        with view.override():
+            bpy.ops.crosscut.clip('INVOKE_DEFAULT')
+    except Exception as ex:  # noqa: BLE001
+        err = f"{type(ex).__name__}: {ex}"
+    check(T, "Clip in Material Preview raises nothing", not err, err[:200])
+    yield 0.2
+    # a box as Alt+B would leave it, set in Solid
+    view.space.shading.type = 'SOLID'
+    view.rv3d.use_clip_planes = False
+    yield 0.1
+    with view.override():
+        bpy.ops.view3d.clip_border(xmin=200, xmax=800, ymin=200, ymax=700, wait_for_input=False)
+    yield from settle()
+    view.space.shading.type = 'MATERIAL'
+    yield from settle()
+    warn, _severe = cc("draw").readout_lines(scene, s, cc("draw").last_info(view.region))
+    check(T, "readout warns about the shading", any("Solid" in w for w in warn), f"{warn} box {view.rv3d.use_clip_planes}")
+    err = ""
+    try:
+        with view.override():
+            res = bpy.ops.crosscut.measure('INVOKE_DEFAULT')
+    except Exception as ex:  # noqa: BLE001
+        err, res = f"{type(ex).__name__}: {ex}", None
+    check(T, "Measure in Material Preview doesn't start", not err and not cc("draw").measure_running(),
+          f"{err[:200]} {res}")
+    cc("draw").measure_stop()
+    # Backfaces with an open part: nothing is filled, so no "filled in by guesswork"
+    view.space.shading.type = 'SOLID'
+    view.rv3d.use_clip_planes = False
+    bpy.data.objects.remove(bpy.data.objects["part-001"])
+    box("part-002", (20, 20, 20), loc=(0, 0, 0), open_top=True)
+    settings(s, mode='SECTION', orientation='X', cap_style='BACKFACES')
+    yield from settle()
+    _warn, severe = cc("draw").readout_lines(scene, s, cc("draw").last_info(view.region))
+    check(T, "Backfaces: no guesswork warning", not any("guesswork" in w for w in severe), str(severe))
+    settings(s, mode='SECTION', orientation='X', cap_style='SOLID')
+    yield from settle()
+    _warn, severe = cc("draw").readout_lines(scene, s, cc("draw").last_info(view.region))
+    check(T, "Solid: open section still warned", any("guesswork" in w for w in severe), str(severe))
+    view.rv3d.use_clip_planes = False
+    check(T, "no draw errors", not errors(), str(errors()))
+
+
+@test
 def cap_over_grid(view):
     """A vertical cut face below the floor: Blender's grid and X axis must not show through it."""
     T = "cap_over_grid"

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Clip in Material Preview or Rendered shading gave a Python error. It now says, as Blender's Alt+B
+  does, that clipping works in Solid and Wireframe shading only.
+- Measure won't start outside Solid shading (cut faces are only filled there); it says why.
+- The readout's shading warning shows for any clipping outside Solid and Wireframe, with Backfaces too.
+- Backfaces no longer warns "gaps filled in by guesswork": nothing is filled.
+
 ## 0.25.0 (2026-12-11)
 
 - Fixed: Blender's floor grid and its axis lines showed through a cut face lying behind the floor (seen from above,

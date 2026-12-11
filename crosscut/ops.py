@@ -92,6 +92,10 @@ class CROSSCUT_OT_clip(bpy.types.Operator):
         s = _s(context)
         area, region, space = engine.view3d(context)
         rv3d = space.region_3d
+        if space.shading.type not in {'SOLID', 'WIREFRAME'}:
+            # Blender's own Alt+B refuses here too: say so, rather than fail in its operator
+            self.report({'WARNING'}, "Clipping works in Solid and Wireframe shading only")
+            return {'CANCELLED'}
         if s.mode != 'OFF':
             s.last_mode = s.mode
             s.mode = 'OFF'  # this releases the view, so the operator below starts a new box
@@ -128,6 +132,11 @@ class CROSSCUT_OT_measure(bpy.types.Operator):
             draw.measure_stop()  # the running modal sees this and ends
             tag_redraw()
             return {'FINISHED'}
+        space = engine.view3d(context)[2]
+        if space is not None and space.shading.type != 'SOLID':
+            # cut faces are only filled in Solid shading: measuring anything else gives nonsense
+            self.report({'WARNING'}, "Measure works on cut faces, in Solid shading only")
+            return {'CANCELLED'}
         draw.measure_start()
         context.window_manager.modal_handler_add(self)
         _status(context, draw.measure_hint())
