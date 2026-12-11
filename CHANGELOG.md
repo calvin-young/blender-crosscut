@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0 (2026-12-11)
 
 - Fixed: Blender's floor grid and its axis lines showed through a cut face lying behind the floor (seen from above,
   a section's lower half). The cut face now covers the grid, as a solid surface would.
