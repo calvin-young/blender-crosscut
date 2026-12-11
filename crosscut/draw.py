@@ -88,11 +88,45 @@ void main() {
 _CAP_VS = """
 void main() {
     vUV = uv;
+    vPos = pos;
+    gl_Position = viewProj * vec4(pos, 1.0);
+    gl_Position.z -= depthBias * gl_Position.w;
+}
+"""
+_POWDER_VS = """
+void main() {
+    vUV = uv;
     gl_Position = viewProj * vec4(pos, 1.0);
     gl_Position.z -= depthBias * gl_Position.w;
 }
 """
 _CAP_FS = """
+// Blender draws its floor grid (and axis lines) before add-ons, writing depth on its lines. A cut face
+// behind the floor plane lost the depth test there, so the grid showed through it (D-055). On a plane
+// that faces the viewer, everything between the cut face and the viewer is clipped away, so where the
+// grid's plane lies in that gap the cut face takes the grid's depth, a little nearer, and wins.
+// grid: the grid's plane through the origin (xyz normal, w = 1 to use it); eye: the eye (w = 1) or,
+// orthographic, the direction toward the viewer (w = 0).
+float grid_depth(vec3 p, float depth) {
+    if (grid.w < 0.5) {
+        return depth;
+    }
+    vec3 d = (eye.w > 0.5) ? eye.xyz - p : eye.xyz;  // toward the viewer, t = 1 at the eye
+    float nd = dot(grid.xyz, d);
+    if (abs(nd) < 1e-20) {
+        return depth;
+    }
+    float t = -dot(grid.xyz, p) / nd;
+    if (t < -1e-4 || (eye.w > 0.5 && t >= 1.0)) {
+        return depth;
+    }
+    vec4 c = viewProj * vec4(p + max(t, 0.0) * d, 1.0);
+    if (c.w <= 0.0) {
+        return depth;
+    }
+    return min(depth, clamp((c.z / c.w - GRID_BIAS) * 0.5 + 0.5, 0.0, 1.0));
+}
+
 float hatch_line(float x, float pitch, float width) {
     float f = x / pitch;
     float aa = max(0.5 * fwidth(f), 1e-4);  // about one pixel of antialiasing
@@ -144,6 +178,7 @@ void main() {
             col.a /= n;
         }
     }
+    gl_FragDepth = grid_depth(vPos, gl_FragCoord.z);
     fragColor = col;
 }
 """
@@ -211,8 +246,15 @@ void main() {
 COUNT_UNITS = 16.0
 
 
-def _make_shader(name, vs, fs, inputs, constants, samplers=(), varyings=()):
+# in NDC: enough that Blender's grid, drawn on its plane, loses to a cut face moved onto it (D-055)
+GRID_DEPTH_BIAS = 2e-4
+
+
+def _make_shader(name, vs, fs, inputs, constants, samplers=(), varyings=(), depth_write=None):
     info = gpu.types.GPUShaderCreateInfo()
+    if depth_write is not None:
+        info.depth_write(depth_write)
+    info.define("GRID_BIAS", f"{GRID_DEPTH_BIAS:.8f}")
     info.define("COUNT_STEP", f"{COUNT_UNITS / 255.0:.8f}")
     info.define("COUNT_UNITS", f"{COUNT_UNITS:.1f}")
     for i, (typ, nm) in enumerate(inputs):
@@ -254,11 +296,12 @@ def _shader(kind):
             [('VEC3', "pos"), ('VEC2', "uv")],
             [('MAT4', "viewProj"), ('VEC4', "fillColor"), ('VEC4', "lineColor"),
              ('VEC4', "hatch"), ('FLOAT', "threshold"), ('FLOAT', "lineWidth"), ('FLOAT', "useCount"),
-             ('VEC4', "stripe"), ('FLOAT', "depthBias"), ('FLOAT', "opacity")],
-            samplers=["maskTex", "countTex", "totalTex"], varyings=[('VEC2', "vUV")],
+             ('VEC4', "stripe"), ('FLOAT', "depthBias"), ('FLOAT', "opacity"), ('VEC4', "eye"), ('VEC4', "grid")],
+            samplers=["maskTex", "countTex", "totalTex"], varyings=[('VEC2', "vUV"), ('VEC3', "vPos")],
+            depth_write='ANY',
         )
     elif kind == "powder":
-        sh = _make_shader("crosscut_powder", _CAP_VS, _POWDER_FS,
+        sh = _make_shader("crosscut_powder", _POWDER_VS, _POWDER_FS,
                           [('VEC3', "pos"), ('VEC2', "uv")],
                           [('MAT4', "viewProj"), ('VEC4', "fillColor"), ('FLOAT', "grain"), ('FLOAT', "depthBias")],
                           varyings=[('VEC2', "vUV")])
@@ -831,9 +874,14 @@ def _hatch_vec(s, index, style, angle_offset=0.0, size=None):
 CAP_DEPTH_BIAS = 1e-6
 
 
+NO_GRID = ((0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0))  # (eye, grid) uniforms that leave depth alone
+
+
 def _cap_uniforms(sh, vp, fill, line, hatch, threshold, width, mask_tex, count_tex=None,
-                  total_tex=None, stripe=(1.0, 1.0, 0.0, 0.0), opacity=1.0, bias=CAP_DEPTH_BIAS):
+                  total_tex=None, stripe=(1.0, 1.0, 0.0, 0.0), opacity=1.0, bias=CAP_DEPTH_BIAS, grid=NO_GRID):
     sh.bind()
+    sh.uniform_float("eye", grid[0])
+    sh.uniform_float("grid", grid[1])
     sh.uniform_float("viewProj", vp)
     sh.uniform_float("fillColor", fill)
     sh.uniform_float("lineColor", line)
@@ -980,6 +1028,41 @@ def _selection_rank(target, selection):
 
 def _xray(shading):
     return shading.type == 'SOLID' and shading.show_xray
+
+
+def _grid_plane(context, rv3d):
+    """The plane Blender draws its grid on in this view, as (nx, ny, nz, 1) through the origin, or None
+    when no grid shows: the floor (z = 0) with its X and Y axes, or in an axis-aligned orthographic
+    view the grid facing the viewer."""
+    overlay = getattr(context.space_data, "overlay", None)
+    if overlay is None or not overlay.show_overlays:
+        return None
+    if not rv3d.is_perspective and getattr(rv3d, "is_orthographic_side_view", False):
+        if not overlay.show_ortho_grid:
+            return None
+        d = _view_dir_to_viewer(rv3d)
+        return (float(d[0]), float(d[1]), float(d[2]), 1.0)
+    if overlay.show_floor or overlay.show_axis_x or overlay.show_axis_y:
+        return (0.0, 0.0, 1.0, 1.0)
+    return None
+
+
+def _grid_uniforms(rv3d, grid, plane):
+    """(eye, grid) uniforms for the caps on `plane`: the grid only for a plane whose clipped side faces
+    the viewer, where nothing can lie between the cut face and the eye (D-055)."""
+    if grid is None:
+        return NO_GRID
+    vi = np.array(rv3d.view_matrix.inverted())
+    n, d = np.asarray(plane[:3], dtype=float), float(plane[3])
+    if rv3d.is_perspective:
+        e = vi[:3, 3]
+        facing = float(np.dot(n, e)) + d < 0.0
+        eye = (float(e[0]), float(e[1]), float(e[2]), 1.0)
+    else:
+        e = vi[:3, 2]
+        facing = float(np.dot(n, e)) < 0.0
+        eye = (float(e[0]), float(e[1]), float(e[2]), 0.0)
+    return (eye, grid) if facing else NO_GRID
 
 
 def _write_cap_depth(sh, vp, batch, threshold, tex):
@@ -1147,6 +1230,7 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
     xray = _xray(shading)
     xray_alpha = shading.xray_alpha if xray else 1.0
     depth_test = 'NONE' if xray else 'LESS_EQUAL'
+    grid = None if xray else _grid_plane(context, rv3d)
 
     def part_mask(t, ci, segs, serial, n_open):
         fan = _fan_batch(t, ci, segs, serial, n_open)
@@ -1159,6 +1243,7 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
         hits = []
         oriented = {}
         frame = sm.plane_frame_2d(plane)
+        grid_u = _grid_uniforms(rv3d, grid, plane)
         for t in targets:
             live.add(t.key)
             res = engine.section(t, ci, plane, depsgraph, bounds, crossings=shell)
@@ -1222,7 +1307,8 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
                     hatch = _hatch_vec(s, idx, style, size=engine.part_size(t, depsgraph))
                     _cap_uniforms(cap_sh, vp, fill, linec, hatch, 0.5, s.hatch_width,
                                   mask_off.texture_color, accum_off.texture_color if several else None,
-                                  total_off.texture_color if stripes else None, _stripe_vec(s), opacity)
+                                  total_off.texture_color if stripes else None, _stripe_vec(s), opacity,
+                                  grid=grid_u)
                     capb.draw(cap_sh)
             # all of the plane's caps together, for the interference fill and the depth pass
             union = None
@@ -1245,7 +1331,7 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
                     fill_i = _lin(tuple(s.interference_color) + (s.interference_opacity * xray_alpha,))
                     line_i = _lin(tuple(s.interference_line_color) + (1.0,))
                     _cap_uniforms(cap_sh, vp, fill_i, line_i, tuple(hv), 1.5 * COUNT_UNITS / 255.0, s.hatch_width,
-                                  accum_off.texture_color)
+                                  accum_off.texture_color, grid=grid_u)
                     capb.draw(cap_sh)
             if not xray:
                 if several and union is not None:

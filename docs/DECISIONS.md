@@ -37,6 +37,29 @@ this list is an assumption, tracked in the table at the end.
 
 ## Decisions
 
+### D-055: Cut faces cover Blender's grid (2026-12-10)
+
+- **Context:** the maintainer saw the floor grid and the red X axis drawn through a hatched cut face on half a
+  Suzanne. Probes on 5.2 showed why: Blender draws the grid before add-ons and writes depth on its lines, so where
+  the floor lies between the viewer and the cut face (the face's part below z = 0, seen from above), the cut face
+  lost the depth test on every grid line. Writing the cut faces' depth (even at the near plane) changed nothing,
+  and drawing in POST_PIXEL behaved the same: it is the grid's depth, not draw order.
+- **Decision:** the cap shader computes, per pixel, where the view ray meets the grid's plane (the floor, or in an
+  axis-aligned orthographic view the grid facing the viewer). Where that point lies between the cut face and the
+  eye, the fragment is tested at the grid's depth minus a small bias (`GRID_DEPTH_BIAS`), so it wins over the
+  grid lines. Only for planes whose clipped side faces the viewer: then everything between the cut face and the
+  eye is clipped away, so nothing real can be hidden by it. Box clipping's planes seen from inside the box, and
+  X-ray, keep the plain depth test. The depth the caps leave in the buffer is unchanged (true cap depth), so
+  outlines and other add-ons' layers test as before.
+- **Alternatives considered:** writing near depth over the cut faces (no effect: the grid is already drawn);
+  POST_PIXEL drawing (same result); reading the depth buffer back to tell grid lines from geometry (a full
+  readback per frame).
+- **Known gaps:** contour lines and measure lines on a cut face below the floor can still be crossed by grid
+  pixels (they use Blender's line shader). Blender itself draws the grid over real geometry below the floor;
+  only cut faces are changed. On Vulkan an axis line lying exactly in the cut plane (a section through the
+  origin along X or Y) still shows through, whatever depth the cut face takes, even at the near plane: not a depth
+  test we can win (OpenGL hides it). Grid lines are hidden on both backends.
+
 ### D-054: A public API for other add-ons (2026-11-26)
 
 Bucket Builder#53 steps through dense layers as sections. `crosscut/api.py`, put in

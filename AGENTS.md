@@ -136,6 +136,7 @@ this file, the reasons behind decisions and the approaches that were dropped go 
 - 0.23.0: Crosscut's half of the shared draw order (#17, D-053); Bucket Builder's half (layer 100) is asked on its #28.
 - 0.23.1: Measure's max is never shorter than the width at the mouse (#15).
 - 0.24.0: public API in `crosscut/api.py` for Bucket Builder#53 (D-054, docs/API.md): set/clear a section or slab, owner-checked.
+- Unreleased: cut faces cover Blender's floor grid (D-055, test `cap_over_grid`). 378 checks on 5.2 OpenGL, 376 on Vulkan.
 - **Audit (2026-11-12, review only): [docs/AUDIT.md](docs/AUDIT.md).** Ranked findings with file:line and fixes, the build order, and how to build #17 and #18. Nothing in it is implemented yet. Start there.
 - **Vision (2026-11-12, proposal): [docs/VISION.md](docs/VISION.md).** What a measurement is (two points attached to parts, plus its plane), Gap as a third kind, saving (#12), the link to Bucket Builder, and releases 0.17 to 1.0. Items marked "Your call" wait on the maintainer; build nothing from it that he hasn't agreed.
 - Next: [save lines with the file and follow moved parts](https://github.com/calvin-young/blender-crosscut/issues/12): a design is with the maintainer, don't build until it's agreed.

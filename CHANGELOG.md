@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Blender's floor grid and its axis lines showed through a cut face lying behind the floor (seen from above,
+  a section's lower half). The cut face now covers the grid, as a solid surface would.
+
 ## 0.24.0 (2026-11-26)
 
 - **For other add-ons**: a small public API, found through `bpy.app.driver_namespace["crosscut"]`, to place, move

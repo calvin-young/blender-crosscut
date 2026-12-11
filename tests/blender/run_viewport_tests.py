@@ -355,6 +355,65 @@ def section_caps(view):
 
 
 @test
+def cap_over_grid(view):
+    """A vertical cut face below the floor: Blender's grid and X axis must not show through it."""
+    T = "cap_over_grid"
+    scene = new_scene("cc-grid")
+    scene.unit_settings.system = 'NONE'  # unitless, 1 unit = 1 mm: the grid shows at this zoom
+    scene.unit_settings.scale_length = 1.0
+    hollow_sphere("part-001", 40, 25)
+    s = scene.crosscut
+    sp = view.space
+    sp.overlay.show_floor = True
+    sp.overlay.show_axis_x = True
+    sp.overlay.show_axis_y = True
+
+    def fill_or_line(c):
+        # the cut face's fill, or its own dark hatch lines; never grey grid or red axis
+        return c[0] < 40 and c[2] < 40 and c[1] >= c[0]  # green fill or its dark-green lines, AA between
+
+    for style, plane in (('SOLID', 'NONE'), ('HATCH', 'TINT')):
+        settings(s, mode='OFF')
+        view.look((0, 0, 0), 220, (60, 0, 20))
+        with view.override():
+            bpy.ops.crosscut.section(axis='Y')
+        s.cap_style = style
+        s.plane_display = plane
+        s.single_color = GREEN
+        s.color_source = 'SINGLE'
+        yield from settle()
+        name = f"cap_over_grid_{style.lower()}"
+        shot = Shot(view, name)
+        # the X axis runs along y=0, z=0: right in the cut plane
+        pts = [(x, 0, 0) for x in (-36, -33, -30, 30, 33, 36)]
+        bad = [shot.at(view.px(p), r=0) for p in pts if not fill_or_line(shot.at(view.px(p), r=0))]
+        if gpu.platform.backend_type_get() == 'VULKAN':
+            # an axis lying exactly in the cut plane still shows on Vulkan, whatever depth the cut face
+            # takes (even near the eye): Blender's doing, not a depth test we can win (D-055)
+            print(f"  [INFO] {T}: {style}: axis in the cut plane on Vulkan: {len(bad)} pixels show")
+        else:
+            check(T, f"{style}: X axis hidden on the cut face", not bad, str(bad))
+        # the lower half of the ring is behind the floor plane from this view: no grid lines on it
+        cols = [shot.at(view.px((x, 0, z)), r=0) for z in range(-36, -27) for x in range(-12, 13, 2)]
+        off = [c for c in cols if not fill_or_line(c)]
+        check(T, f"{style}: cut face below the floor shows no grid", len(off) <= 1,
+              f"{len(off)}/{len(cols)} off, e.g. {off[:3]}")
+    # a Z section lying on the floor itself: the cut face wins over the grid in its plane
+    settings(s, mode='SECTION', orientation='Z', offset=0.0)
+    view.look((0, 0, 0), 220, (40, 0, 20))
+    yield from settle()
+    shot = Shot(view, "cap_over_grid_on_floor")
+    cols = [shot.at(view.px((x, y, 0)), r=0) for x in range(-36, 37, 3) for y in range(-36, 37, 3)
+            if 27 <= math.hypot(x, y) <= 38]
+    off = [c for c in cols if not near(c, (0, 217, 0), 12)]
+    check(T, "cut face on the floor shows no grid", len(off) <= 1, f"{len(off)}/{len(cols)} off, e.g. {off[:3]}")
+    sp.overlay.show_floor = False
+    sp.overlay.show_axis_x = False
+    sp.overlay.show_axis_y = False
+    check(T, "no draw errors", not errors(), str(errors()))
+
+
+@test
 def slices(view):
     T = "slices"
     scene = new_scene("cc-slice")

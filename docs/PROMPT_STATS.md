@@ -23,7 +23,7 @@ line below carries a category.
 
 | Bugs found | UI tweaks | New features | Direction | Total |
 |---|---|---|---|---|
-| 32 | 88 | 40 | 27 | 187 |
+| 32 | 89 | 40 | 27 | 188 |
 
 ## Sessions
 
@@ -33,6 +33,7 @@ steering lines matters more than the count of prompts.
 
 | Date | Tool and model | Prompts | Steering lines | Notes |
 |---|---|---|---|---|
+| 2026-12-10/11 | Claude Code (workstation), Opus 5.5 (background agent) | 1 | 1 | Cut faces cover the floor grid (D-055) |
 | 2026-11-12/23 | Claude Code (workstation), Fable 5.2 then Opus 5.5 | 6 | 18 | Audit and vision (review only); 0.17.0 overlap hatch; 0.18.0 measure any edge, select by cut face; 0.19.0 panel sections, red for inside out; 0.20.0 layer scrub; 0.21 to 0.24: audit fixes, #15, #17, #18, API for Bucket Builder |
 | 2026-11-04/05 | Claude Code (workstation), Opus 5.5 | 2 | 11 | The presentation demo reel, moved here from a separate demo-reels repo |
 | 2026-11-04/09 | Claude Code (workstation), Opus 5.5 | 3 | 13 | 0.16.0: snap, 580 color first try, FDM placeholder; design for saved lines |
@@ -48,6 +49,7 @@ One line for each thing the human contributed that the AI would not have done on
 newest first, tagged with its kind (decide, correct, domain, tested, scope) and, from 2026-11-03, its
 category (bug, ui, feature, direction).
 
+- 2026-12-10 [tested][ui]: the cut face looked wrong with the viewport grid and axes drawn through it; make it cover them.
 - 2026-11-24 [decide][ui]: red for both overlaps and inside-out parts: the overlap is hatched 2D, inside-out is 3D.
 - 2026-11-23 [decide][feature]: Print Preview's scrub counts layers (Layer 0 to N), with a Layer Thickness from Bucket Builder's printer, or the 5600's.
 - 2026-11-23 [decide][ui]: keep the plane's Tint display.
