@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.0 (2026-12-11)
 
 - **Crosscut lives in the header button.** The sidebar / Scene Properties panel and its Panel Location preference
   are gone. Appearance, Clipping Plane, Measure and Print Preview settings are in Edit > Preferences > Add-ons >
