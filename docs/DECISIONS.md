@@ -37,6 +37,22 @@ this list is an assumption, tracked in the table at the end.
 
 ## Decisions
 
+### D-056: One place for controls, settings in Preferences; Print Preview is a fill (2026-12-11)
+
+- **Context:** the maintainer loves the header button and asked for Crosscut to live only there, with every other
+  setting in the add-on's preferences, and Print Preview as a fourth fill style.
+- **Decision:** the popover is the only panel (plus the pie); the sidebar / Scene Properties panel and D-052's
+  Panel Location and Sidebar Tab preferences are removed. The preferences page draws the Appearance, Clipping
+  Plane, Measure and Print Preview sections. Their values stay on the scene, saved with each file: some are
+  object or collection pointers (Scrub Range object, Parts collection) that preferences can't hold, and other
+  add-ons and saved files already read them there. `print_preview` stays as a Python property for code and
+  tests: true when the fill is Print; turning it off restores the fill before (`fill_before_print`). Print with
+  Clip draws Solid cut faces and says Print Preview needs Section or Slice.
+- **Alternatives considered:** true global preferences (values shared by every file): possible for plain values,
+  but splits storage in two; asked as Q-078.
+- **Outlines over the grid** (follows D-055): on a plane facing the viewer with a grid shown, outlines skip the
+  depth test, since nothing between them and the eye survives the clipping.
+
 ### D-055: Cut faces cover Blender's grid (2026-12-10)
 
 - **Context:** the maintainer saw the floor grid and the red X axis drawn through a hatched cut face on half a
@@ -967,4 +983,5 @@ What `tests/blender/run_viewport_tests.py` and the screenshots showed in 0.1.0, 
 | Q-074 | Snap reach of 10 pixels; a marker at the anchor rather than a text label | assumption | 0.16.0 | open |
 | Q-075 | Color Depth default 0.1 mm; never thinner than 2 pixels | assumption | 0.16.0 | open |
 | Q-076 | A layered material shows its bottom layer only | assumption | 0.16.0 | open |
+| Q-078 | Settings in Preferences are stored per file (D-056); should plain values (colours, hatch, measure) become global preferences shared by every file? | unasked question | D-056 | open |
 | Q-077 | The header button greys out with X-ray in Material Preview and Rendered | assumption | 0.16.1 | fine, per the maintainer; moot since 0.16.2 |

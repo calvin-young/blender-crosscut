@@ -23,6 +23,8 @@ def _draw_main(layout, context):
     # applies to Clip, Section and Slice alike; Backfaces = no caps anywhere
     row = col.row(align=True)
     row.prop(s, "cap_style", expand=True)
+    if s.print_preview and s.mode == 'OFF':
+        col.label(text="Print Preview needs Section or Slice", icon='INFO')
 
     col.separator()
     row = col.row(align=True)
@@ -83,10 +85,9 @@ def _draw_main(layout, context):
         sub.enabled = draw.measure_has_lines()  # greyed, not hidden, so the row doesn't jump
         sub.operator("crosscut.measure_clear", text="", icon='X')
         r.prop(s, "measure_keep", text="", icon='PINNED' if s.measure_keep else 'UNPINNED', toggle=True)
-
-
-def _window_region(context):
-    return engine.view3d(context)[1]
+    col.separator()
+    # everything else lives in the add-on's preferences (D-056)
+    col.operator("preferences.addon_show", text="Settings", icon='PREFERENCES').module = __package__
 
 
 def _split(layout):
@@ -179,7 +180,7 @@ def _draw_appearance(layout, context):
             body.active = header.active
             fn(body, context)
     header, body = layout.panel_prop(s, "ui_print_preview")
-    header.prop(s, "print_preview", text="")
+    header.active = s.print_preview
     header.label(text="Print Preview")
     if body is not None:
         _draw_print_preview(body, context)
@@ -242,7 +243,9 @@ def _draw_print_preview(layout, context):
     s = context.scene.crosscut
     col = _split(layout)
     col.active = s.print_preview
-    if s.mode == 'OFF':
+    if not s.print_preview:
+        col.label(text="Choose the Print fill to see it", icon='INFO')
+    elif s.mode == 'OFF':
         col.label(text="Needs Section or Slice", icon='INFO')
     r = col.row(align=True)
     r.prop(s, "layer_thickness")
@@ -271,27 +274,6 @@ def _draw_sections(layout, context):
         header.label(text=label)
         if body is not None:
             fn(body, context)
-
-
-def _draw_panel(self, context):
-    if engine.view3d(context)[0] is None:
-        self.layout.label(text="Open a 3D view to use Crosscut", icon='INFO')
-        return
-    _draw_main(self.layout, context)
-    _draw_sections(self.layout, context)
-    info = draw.last_info(_window_region(context))
-    if info:
-        col = self.layout.column(align=True)
-        if info.get("error"):
-            col.label(text="Draw error (see console)", icon='ERROR')
-        for name in info.get("open", [])[:5]:
-            col.label(text=f"Open section: {name}", icon='ERROR')
-        for name in info.get("open_mesh", [])[:5]:
-            col.label(text=f"Open mesh: {name}", icon='INFO')
-        for name in info.get("inside_out", [])[:5]:
-            col.label(text=f"Inside out: {name}", icon='ERROR')
-        for name in info.get("mixed_normals", [])[:5]:
-            col.label(text=f"Flipped faces: {name}", icon='INFO')
 
 
 class CROSSCUT_PT_popover(bpy.types.Panel):
@@ -335,59 +317,21 @@ def _header_button(self, context):
     row.popover(panel="CROSSCUT_PT_popover", text="")
 
 
-def _prefs():
-    addon = bpy.context.preferences.addons.get(__package__)
-    return addon.preferences if addon is not None else None
-
-
-def _main_panel():
-    """The main panel's class, where the preferences put it: the sidebar (on a tab of its own name) or the
-    Properties editor's Scene tab (D3 in the portfolio review)."""
-    p = _prefs()
-    attrs = {"bl_label": "Crosscut", "bl_idname": "CROSSCUT_PT_main", "draw": _draw_panel}
-    if p is not None and p.panel_location == 'SCENE':
-        attrs.update(bl_space_type='PROPERTIES', bl_region_type='WINDOW', bl_context="scene")
-    else:
-        attrs.update(bl_space_type='VIEW_3D', bl_region_type='UI',
-                     bl_category=(p.sidebar_tab.strip() if p is not None else "") or "Crosscut")
-    return type("CROSSCUT_PT_main", (bpy.types.Panel,), attrs)
-
-
-def _relocate(_self=None, _context=None):
-    """Move the panel after a preference change: Blender only reads where a panel goes when it's registered."""
-    old = classes[0]
-    if getattr(old, "is_registered", False):
-        bpy.utils.unregister_class(old)
-    classes[0] = _main_panel()
-    bpy.utils.register_class(classes[0])
-
-
 class CROSSCUT_Preferences(bpy.types.AddonPreferences):
+    """Crosscut's settings beyond the header button: shown here, stored with each file's scene (D-056)."""
     bl_idname = __package__
 
-    panel_location: bpy.props.EnumProperty(
-        name="Panel Location", default='SIDEBAR', update=_relocate,
-        description="Where Crosscut's panel is: the 3D view's sidebar (N) or the Properties editor's Scene tab. "
-                    "The header button and the pie (Shift+Alt+B) stay where they are",
-        items=[('SIDEBAR', "Sidebar", "The 3D view's sidebar (N), on a tab of its own"),
-               ('SCENE', "Scene Properties", "The Properties editor's Scene tab")],
-    )
-    sidebar_tab: bpy.props.StringProperty(
-        name="Sidebar Tab", default="Crosscut", update=_relocate,
-        description="The sidebar tab the panel is on. Give several add-ons the same name to put them on one tab",
-    )
-
-    def draw(self, _context):
-        col = self.layout.column()
-        col.use_property_split = True
-        col.prop(self, "panel_location")
-        sub = col.row()
-        sub.active = self.panel_location == 'SIDEBAR'
-        sub.prop(self, "sidebar_tab")
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        if scene is None or not hasattr(scene, "crosscut"):
+            layout.label(text="Open a file with a scene to change its settings", icon='INFO')
+            return
+        layout.label(text="Saved with each .blend file, for its current scene", icon='FILE_BLEND')
+        _draw_sections(layout, context)
 
 
 classes = [
-    None,  # the main panel: _main_panel() makes it at register
     CROSSCUT_PT_popover,
     CROSSCUT_MT_pie,
 ]
@@ -433,7 +377,6 @@ def _add_keymaps():
 
 def register():
     bpy.utils.register_class(CROSSCUT_Preferences)
-    classes[0] = _main_panel()
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.VIEW3D_HT_header.append(_header_button)
@@ -449,6 +392,6 @@ def unregister():
     _keymaps.clear()
     bpy.types.VIEW3D_HT_header.remove(_header_button)
     for c in reversed(classes):
-        if c is not None and getattr(c, "is_registered", False):
+        if getattr(c, "is_registered", False):
             bpy.utils.unregister_class(c)
     bpy.utils.unregister_class(CROSSCUT_Preferences)

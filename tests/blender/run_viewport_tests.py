@@ -267,6 +267,21 @@ def errors():
     return sorted(cc("draw")._errors)
 
 
+def stand_in_panel(fn):
+    """A sidebar panel on the active "Tool" tab drawing one of Crosscut's ui functions: its controls live in
+    the header popover and the preferences (D-056), which screenshots and simulated clicks can't reach."""
+    cls = type(f"CROSSCUT_PT_test_{fn}", (bpy.types.Panel,), {
+        "bl_label": "Crosscut", "bl_space_type": 'VIEW_3D', "bl_region_type": 'UI', "bl_category": "Tool",
+        "draw": lambda self, context: getattr(cc("ui"), fn)(self.layout, context)})
+    bpy.utils.register_class(cls)
+    return [cls]
+
+
+def drop_panels(panels):
+    for c in panels:
+        bpy.utils.unregister_class(c)
+
+
 # -------------------------------------------------------------------- tests
 # Each test is a generator; `yield seconds` hands control back to Blender (so
 # timers, depsgraph updates and normal redraws run) before continuing.
@@ -891,12 +906,7 @@ def clip_button_follows_key(view):
     settings(s, cap_style='SOLID')
     view.space.show_region_ui = True
     ui = next(r for r in view.area.regions if r.type == 'UI')
-    panels = [c for c in cc("ui").classes if getattr(c, "bl_region_type", "") == 'UI']
-    for c in reversed(panels):
-        bpy.utils.unregister_class(c)
-    for c in panels:
-        c.bl_category = "Tool"
-        bpy.utils.register_class(c)
+    panels = stand_in_panel("_draw_main")
     yield 0.3
     win = bpy.context.window
     r = view.region
@@ -937,11 +947,7 @@ def clip_button_follows_key(view):
     now = blue("clip_key_after")
     check(T, "button unlit by the key", now <= off + 20, f"{now} vs {off}")
     view.space.show_region_ui = False
-    for c in reversed(panels):
-        bpy.utils.unregister_class(c)
-    for c in panels:
-        c.bl_category = "Crosscut"
-        bpy.utils.register_class(c)
+    drop_panels(panels)
     check(T, "no draw errors", not errors(), str(errors()))
 
 
@@ -2706,14 +2712,20 @@ def ui_panels(view):
              range_source='OBJECT', range_object=vol)
     view.space.show_region_ui = True
     ui = next(r for r in view.area.regions if r.type == 'UI')
-    # The active sidebar tab is read-only from Python: show our panels in the
-    # active "Tool" tab for the screenshot, then put them back.
-    panels = [c for c in cc("ui").classes if getattr(c, "bl_region_type", "") == 'UI']
-    for c in reversed(panels):
-        bpy.utils.unregister_class(c)
-    for c in panels:
-        c.bl_category = "Tool"
-        bpy.utils.register_class(c)
+    # The settings live in the add-on's preferences (D-056); draw the same sections in a stand-in sidebar
+    # panel on the active "Tool" tab, for the screenshots and to run their drawing.
+    ui_errors = []
+
+    def draw_sections(self, context):
+        try:
+            cc("ui")._draw_sections(self.layout, context)
+        except Exception as ex:  # noqa: BLE001
+            ui_errors.append(f"{type(ex).__name__}: {ex}")
+            raise
+    stand_in = type("CROSSCUT_PT_test_settings", (bpy.types.Panel,), {
+        "bl_label": "Crosscut Settings", "bl_space_type": 'VIEW_3D', "bl_region_type": 'UI',
+        "bl_category": "Tool", "draw": draw_sections})
+    bpy.utils.register_class(stand_in)
     yield 0.2
     yield from settle()
     # every settings section opened, to see them and to run their drawing
@@ -2751,11 +2763,8 @@ def ui_panels(view):
     except OSError:
         pass
     view.space.show_region_ui = False
-    for c in reversed(panels):
-        bpy.utils.unregister_class(c)
-    for c in panels:
-        c.bl_category = "Crosscut"
-        bpy.utils.register_class(c)
+    bpy.utils.unregister_class(stand_in)
+    check(T, "settings sections draw", not ui_errors, str(ui_errors[:2]))
     with view.override():
         bpy.ops.wm.call_panel(name="CROSSCUT_PT_popover", keep_open=True)
     yield 0.2
@@ -2765,57 +2774,22 @@ def ui_panels(view):
 
 
 @test
-def panel_location(view):
-    """The panel goes to the sidebar on a tab of its own name, or to the Properties editor's Scene tab (#18)."""
-    T = "panel_location"
+def settings_in_preferences(view):
+    """The header button is Crosscut's only panel; the rest is in the add-on's preferences (D-056)."""
+    T = "settings_in_preferences"
     ui = cc("ui")
+    check(T, "no sidebar or Properties panel", not hasattr(bpy.types, "CROSSCUT_PT_main"))
     prefs = bpy.context.preferences.addons[MODULE].preferences
-    scene = new_scene("cc-panel")
-    box("part-001", (30, 30, 30))
+    check(T, "no panel location preference", not hasattr(prefs, "panel_location"))
+    check(T, "preferences draw the settings", ui.CROSSCUT_Preferences.draw is not None)
+    scene = new_scene("cc-prefs")
     s = scene.crosscut
-    view.look((0, 0, 0), 150, (55, 0, 30))
-    settings(s, mode='OFF')
-    yield 0.1
-    prefs.sidebar_tab = "Print"
-    check(T, "a sidebar tab of your choosing", bpy.types.CROSSCUT_PT_main.bl_category == "Print",
-          bpy.types.CROSSCUT_PT_main.bl_category)
-    prefs.panel_location = 'SCENE'
-    p = bpy.types.CROSSCUT_PT_main
-    check(T, "Scene Properties: in the Properties editor's Scene tab",
-          p.bl_space_type == 'PROPERTIES' and p.bl_context == "scene", f"{p.bl_space_type} {getattr(p, 'bl_context', '')}")
-    # the default layout has a Properties editor: leave the full-screen 3D view for it
-    with view.override():
-        bpy.ops.screen.back_to_previous()
-    yield 0.3
-    view.__init__()
-    props_area = max((a for a in view.window.screen.areas if a.type == 'PROPERTIES'), key=lambda a: a.height)
-    props_area.spaces.active.context = 'SCENE'
-    yield 0.2
-    yield from settle()
-    region = next(r for r in props_area.regions if r.type == 'WINDOW')
-    with bpy.context.temp_override(window=view.window, area=props_area, region=region):
-        bpy.ops.crosscut.set_mode(mode='SECTION')
-        bpy.ops.crosscut.step(direction=1)
-        bpy.ops.crosscut.from_view()
-    yield from settle()
-    rv3d = view.rv3d
-    check(T, "buttons in the Properties editor act on the 3D view", s.mode == 'SECTION' and s.orientation == 'VIEW'
-          and rv3d.use_clip_planes, f"{s.mode} {s.orientation} {rv3d.use_clip_planes}")
-    os.makedirs(OUT, exist_ok=True)
-    with bpy.context.temp_override(window=view.window, area=props_area, region=region):
-        bpy.ops.screen.screenshot_area(filepath=os.path.join(OUT, "panel_scene_properties.png"))
-    check(T, "no draw errors", not errors(), str(errors()))
-    settings(s, mode='OFF')
-    yield 0.1
-    with view.override():
-        bpy.ops.screen.screen_full_area()
-    yield 0.3
-    view.__init__()
-    prefs.panel_location = 'SIDEBAR'
-    prefs.sidebar_tab = "Crosscut"
-    check(T, "back in the sidebar", bpy.types.CROSSCUT_PT_main.bl_space_type == 'VIEW_3D'
-          and bpy.types.CROSSCUT_PT_main.bl_category == "Crosscut")
-    settings(s, mode='OFF')
+    s.cap_style = 'HATCH'
+    s.print_preview = True
+    check(T, "Print Preview is the Print fill", s.cap_style == 'PRINT')
+    s.print_preview = False
+    check(T, "and turning it off goes back to the fill before", s.cap_style == 'HATCH', s.cap_style)
+    yield 0.05
 
 
 @test
@@ -3041,18 +3015,11 @@ def print_preview(view):
     s.ui_cut_faces = s.ui_print_preview = True
     view.space.show_region_ui = True
     # the active sidebar tab is read-only from Python: show the panel in the "Tool" tab for the screenshot
-    panels = [c for c in cc("ui").classes if getattr(c, "bl_region_type", "") == 'UI']
-    for c in panels:
-        bpy.utils.unregister_class(c)
-        c.bl_category = "Tool"
-        bpy.utils.register_class(c)
+    panels = stand_in_panel("_draw_main") + stand_in_panel("_draw_sections")
     yield 0.2
     yield from settle()
     Shot(view, "print_preview_layer_scrub")
-    for c in panels:
-        bpy.utils.unregister_class(c)
-        c.bl_category = "Crosscut"
-        bpy.utils.register_class(c)
+    drop_panels(panels)
     s.ui_cut_faces = s.ui_print_preview = False
     view.space.show_region_ui = False
     s.offset = offset0

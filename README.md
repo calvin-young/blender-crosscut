@@ -60,14 +60,14 @@ Edit > Preferences > Get Extensions > (menu, top right) > Install from Disk.
 
 ## Use
 
-Open the sidebar (N) > **Crosscut**, click **Section** or **Slice**, drag **Scrub**. The full
+Click the arrow beside Crosscut's button at the right of the 3D view's header, click **Section** or **Slice**, drag **Scrub**. The full
 walk-through is in the [user guide](docs/USER_GUIDE.md).
 
 | Where | What |
 |---|---|
-| Sidebar (N) > Crosscut (or Properties > Scene, in Preferences) | Clip / Section / Slice, fill, plane, scrub, Measure; the rest in Appearance, Clipping Plane and Measure (closed) |
 | **Shift+Alt+B** (3D View) | Pie: Section X / Y / Z, On/Off, Backfaces/Fill, Section/Slice, Flip, Section from View |
-| Header button (right) | Toggle on/off, popover with the main controls |
+| Header button (right) | Toggle on/off, popover with Clip / Section / Slice, fill (Backfaces, Solid, Hatched, Print), plane, scrub, Measure, Settings |
+| Edit > Preferences > Add-ons > Crosscut | Appearance, Clipping Plane, Measure, Print Preview (saved with the file) |
 | **Shift+Alt+Wheel** | Step the plane (Ctrl for x10) while Crosscut is on |
 
 Cut faces are filled in **Solid** shading; Wireframe is clipped but not filled, and Blender does not clip

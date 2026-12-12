@@ -45,7 +45,7 @@ crosscut/                 the extension package
   section_math.py         pure numpy geometry (plane/mesh intersection, polygons, hatch rules). No bpy.
   engine.py               plane definitions, target collection, mesh + section caches, depsgraph handlers
   draw.py                 clip-plane sync with RegionView3D, GPU cap rendering, viewport readout
-  props.py ops.py ui.py   scene settings, operators, one panel / pie / header popover / keymaps
+  props.py ops.py ui.py   scene settings, operators, header popover / pie / preferences page / keymaps
   api.py                  public API for other add-ons, in bpy.app.driver_namespace["crosscut"] (docs/API.md)
 tests/                    plain-Python tests; bpy/gpu are stubbed in test_addon_logic.py
 tests/blender/            in-Blender viewport tests (pixel checks + screenshots)
@@ -136,7 +136,8 @@ this file, the reasons behind decisions and the approaches that were dropped go 
 - 0.23.0: Crosscut's half of the shared draw order (#17, D-053); Bucket Builder's half (layer 100) is asked on its #28.
 - 0.23.1: Measure's max is never shorter than the width at the mouse (#15).
 - 0.24.0: public API in `crosscut/api.py` for Bucket Builder#53 (D-054, docs/API.md): set/clear a section or slab, owner-checked.
-- Unreleased: cut faces cover Blender's floor grid (D-055, test `cap_over_grid`). 378 checks on 5.2 OpenGL, 376 on Vulkan.
+- 0.25.0: cut faces cover Blender's floor grid (D-055, test `cap_over_grid`).
+- Unreleased (for 0.26.0): header button only, settings in Preferences, Print fill (D-056); Clip/Measure outside Solid warn; outlines over the grid. 385 checks on 5.2 OpenGL, 383 on Vulkan. The UI tests draw the popover's and preferences' functions in stand-in sidebar panels (`stand_in_panel`).
 - **Audit (2026-11-12, review only): [docs/AUDIT.md](docs/AUDIT.md).** Ranked findings with file:line and fixes, the build order, and how to build #17 and #18. Nothing in it is implemented yet. Start there.
 - **Vision (2026-11-12, proposal): [docs/VISION.md](docs/VISION.md).** What a measurement is (two points attached to parts, plus its plane), Gap as a third kind, saving (#12), the link to Bucket Builder, and releases 0.17 to 1.0. Items marked "Your call" wait on the maintainer; build nothing from it that he hasn't agreed.
 - Next: [save lines with the file and follow moved parts](https://github.com/calvin-young/blender-crosscut/issues/12): a design is with the maintainer, don't build until it's agreed.

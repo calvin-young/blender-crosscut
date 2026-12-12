@@ -403,7 +403,7 @@ class CROSSCUT_OT_toggle_caps(bpy.types.Operator):
     def execute(self, context):
         s = _s(context)
         if s.cap_style == 'BACKFACES':
-            s.cap_style = s.last_cap_style if s.last_cap_style in {'SOLID', 'HATCH'} else 'HATCH'
+            s.cap_style = s.last_cap_style if s.last_cap_style in {'SOLID', 'HATCH', 'PRINT'} else 'HATCH'
         else:
             s.last_cap_style = s.cap_style
             s.cap_style = 'BACKFACES'

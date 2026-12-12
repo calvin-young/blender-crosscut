@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Crosscut lives in the header button.** The sidebar / Scene Properties panel and its Panel Location preference
+  are gone. Appearance, Clipping Plane, Measure and Print Preview settings are in Edit > Preferences > Add-ons >
+  Crosscut (the popover's new **Settings** button opens it); they are still saved with each file.
+- **Print Preview is a fill**: a fourth choice, **Print**, beside Backfaces, Solid and Hatched. Turning it off goes
+  back to the fill you had.
+- Fixed: a section's outline drew under Blender's floor grid; it now draws over it, like the cut face.
 - Fixed: Clip in Material Preview or Rendered shading gave a Python error. It now says, as Blender's Alt+B
   does, that clipping works in Solid and Wireframe shading only.
 - Measure won't start outside Solid shading (cut faces are only filled there); it says why.

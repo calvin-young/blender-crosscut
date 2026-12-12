@@ -98,10 +98,12 @@ def _set_layer(self, value):
     self.offset = lo + k * self.layer_thickness - base
 
 
-def _print_preview_changed(self, context):
-    if self.print_preview:
+def _cap_style_changed(self, context):
+    if self.cap_style == 'PRINT':
         # the layers of the printer Bucket Builder is set up for, or the 5600's
         self.layer_thickness = engine.printer_layer(context.scene)[0]
+    else:
+        self.fill_before_print = self.cap_style
     tag_redraw(self, context)
 
 
@@ -173,6 +175,9 @@ CAP_STYLES = [
                                "(a zero-thickness slice still shows its outline)"),
     ('SOLID', "Solid", "Fill the cut faces with a flat colour so solid material reads as solid"),
     ('HATCH', "Hatched", "Fill the cut faces and add section hatching"),
+    ('PRINT', "Print", "Print Preview: the build as it looks inside a powder-bed printer. Powder fills the bed up "
+                       "to the plane and each part's cut face is the fused, inked layer. For Section and Slice; "
+                       "the bed is the Scrub Range object, or the targets' bounds"),
 ]
 
 
@@ -293,7 +298,8 @@ class CrosscutSettings(bpy.types.PropertyGroup):
                     "(0.08 = one MJF layer when 1 unit = 1 mm)",
     )
 
-    cap_style: EnumProperty(name="Fill", items=CAP_STYLES, default='HATCH', update=tag_redraw)
+    cap_style: EnumProperty(name="Fill", items=CAP_STYLES, default='HATCH', update=_cap_style_changed)
+    fill_before_print: StringProperty(default='HATCH', options={'HIDDEN'})
     last_cap_style: StringProperty(default='HATCH', options={'HIDDEN'})
 
     targets: EnumProperty(
@@ -431,12 +437,19 @@ class CrosscutSettings(bpy.types.PropertyGroup):
     )
     range_object: PointerProperty(name="Range Object", type=bpy.types.Object, update=tag_redraw)
 
-    print_preview: BoolProperty(
-        name="Print Preview", default=False, update=_print_preview_changed,
-        description="Show the build as it looks inside a powder-bed printer: powder fills the bed up to "
-                    "the plane and each part's cut face is the fused, inked layer. For Section and "
-                    "Slice; the bed is the Scrub Range object, or the targets' bounds",
-    )
+    @property
+    def print_preview(self):
+        """Print Preview is the fourth fill style (D-056); kept as a flag for the code and tests that ask."""
+        return self.cap_style == 'PRINT'
+
+    @print_preview.setter
+    def print_preview(self, on):
+        if on:
+            self.cap_style = 'PRINT'
+        elif self.cap_style == 'PRINT':
+            back = self.fill_before_print
+            self.cap_style = back if back in {'BACKFACES', 'SOLID', 'HATCH'} else 'HATCH'
+
     layer_thickness: FloatProperty(
         name="Layer Thickness", subtype='DISTANCE', unit='LENGTH', min=1e-4, default=0.09, precision=3,
         description="Height of one printed layer: what Print Preview's Layer slider and step buttons count. "

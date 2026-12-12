@@ -9,7 +9,8 @@ Units below assume 1 Blender unit = 1 mm, but Crosscut works in any unit.
 
 ## Quick start
 
-1. Open the sidebar (N) and pick the **Crosscut** tab. (The panel can live elsewhere: see Where the panel is.)
+1. Click the arrow beside Crosscut's button at the right of the 3D view's header. Its **Settings** button opens the
+   rest (see Where the settings are).
 2. Click **Section**. The plane starts in the middle of your parts and clips away the half
    facing you.
 3. Drag **Scrub** to sweep the plane through the parts.
@@ -84,8 +85,8 @@ with overlays (Alt+Shift+Z). Measure's hints show in Blender's status bar, as ot
 
 ### Appearance
 
-How the cut faces look, in sections of their own. With **Print Preview** ticked, the others grey out, since it
-replaces them.
+How the cut faces look, in sections of their own. With the **Print** fill (Print Preview) chosen, the others grey
+out, since it replaces them.
 
 - **Parts**: which parts get filled: **Visible Objects**, **Selected Objects** (everything is still clipped)
   or a **Collection**. Objects displayed as Wire or Bounds are never filled; the panel and readout list
@@ -143,7 +144,7 @@ contours.
 
 ## Print Preview
 
-Tick **Print Preview** in **Appearance** while Section or Slice is on, with the Z plane and a build volume as the Scrub Range object. The bed fills with
+Choose the **Print** fill (beside Backfaces, Solid and Hatched) while Section or Slice is on, with the Z plane and a build volume as the Scrub Range object. The bed fills with
 powder up to the plane, the parts below are buried in it, and each part's cut face is drawn as the
 fused layer. The Scrub slider counts layers (**Layer 12 / 300**), and the step buttons and Shift+Alt+Wheel move one
 layer, so you can watch the build come up layer by layer. **Layer Thickness** is the layer height: it's set from
@@ -214,16 +215,11 @@ zero-thickness slice it can't pick anything at all.) Shift+click adds or removes
 parts overlap cycles through them. Clicks anywhere else go to Blender as usual. Selected parts show their contour in
 the selection colour. Box select in a zero-thickness slice doesn't work.
 
-## Where the panel is
+## Where the settings are
 
-Edit > Preferences > Add-ons > Crosscut:
-
-- **Panel Location**: **Sidebar** (the 3D view's sidebar, N; the default) or **Scene Properties** (the Properties
-  editor's Scene tab). From the Properties editor, the buttons act on the largest 3D view on the screen.
-- **Sidebar Tab**: the sidebar tab the panel is on, "Crosscut" by default. Give several add-ons the same tab name to
-  put them on one tab.
-
-The header button and the pie stay where they are either way.
+Crosscut's controls are in the header button's popover. Appearance, Clipping Plane, Measure and Print Preview are in
+Edit > Preferences > Add-ons > Crosscut (the popover's **Settings** button opens it). They are saved with each .blend
+file, for its current scene.
 
 ## Sections set by other add-ons
 

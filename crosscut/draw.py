@@ -1231,6 +1231,7 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
     xray_alpha = shading.xray_alpha if xray else 1.0
     depth_test = 'NONE' if xray else 'LESS_EQUAL'
     grid = None if xray else _grid_plane(context, rv3d)
+    over_grid = set()  # planes facing the viewer with a grid shown: their outlines draw over it (D-055)
 
     def part_mask(t, ci, segs, serial, n_open):
         fan = _fan_batch(t, ci, segs, serial, n_open)
@@ -1244,6 +1245,8 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
         oriented = {}
         frame = sm.plane_frame_2d(plane)
         grid_u = _grid_uniforms(rv3d, grid, plane)
+        if grid_u is not NO_GRID:
+            over_grid.add(ci)
         for t in targets:
             live.add(t.key)
             res = engine.section(t, ci, plane, depsgraph, bounds, crossings=shell)
@@ -1359,6 +1362,9 @@ def _draw_caps(context, s, rv3d, caps, show_fill, style, fill_override=None, out
         # selected last, so they win where contours meet
         lines.sort(key=lambda ln: _selection_rank(ln[0], selection))
         for t, ci, segs, serial, plane, bounds, _n_open in lines:
+            # on a plane facing the viewer nothing lies between its contour and the eye (all clipped),
+            # so skip the depth test there: Blender's grid lines wrote depth over it (D-055)
+            gpu.state.depth_test_set('NONE' if (ci[0] if isinstance(ci, tuple) else ci) in over_grid else depth_test)
             rank = _selection_rank(t, selection)
             if not rank and not (s.outline and outlines):
                 continue
@@ -2005,7 +2011,7 @@ def draw_view():
             request_tint_removal(rv3d)  # Blender's tinted box can't follow the region as it slides
         elif not rv3d.use_clip_planes:
             _tint_gone.discard(rv3d.as_pointer())
-        style = s.cap_style
+        style = 'SOLID' if s.cap_style == 'PRINT' else s.cap_style  # Print without Section or Slice: Solid
         if ours:
             caps = planes[1]
         elif style != 'BACKFACES' and rv3d.use_clip_planes:
