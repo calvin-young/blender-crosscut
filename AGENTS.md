@@ -86,6 +86,8 @@ this file, the reasons behind decisions and the approaches that were dropped go 
 
 ## State and next steps
 
+**Current (2026-12-11): version 0.26.0**, controls only in the header button, settings in Preferences (D-056). The bullets below are older notes; CHANGELOG.md has the history. Roadmap: open `enhancement` issues; the open settings-scope question is #21 (Q-078).
+
 - 0.2.0 fixed what the first in-Blender run found; 0.3.0 the maintainer's first test of it (UI
   rework, Alt+B outline and drag fixes; DECISIONS.md, 0.3.0 section). All 101 viewport checks pass
   on 4.2.23 and 5.2.3 (5.2 also on Vulkan).

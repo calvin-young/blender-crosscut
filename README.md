@@ -101,7 +101,7 @@ whole section.
 
 ## Status
 
-**In development (0.23.1).** It's used on real work and still getting bug fixes and new features. 0.1.0 was written without access to Blender; since 0.2.0
+**In development (0.26.0).** It's used on real work and still getting bug fixes and new features. 0.1.0 was written without access to Blender; since 0.2.0
 every build is run and tested in Blender with an automated in-viewport test suite
 ([`tests/blender/`](tests/blender/run_viewport_tests.py)), and 0.3.0 to 0.9.0 followed the
 maintainer's tests on real parts. Tested on Blender 4.2.23 LTS and 5.2.3 LTS (Linux, OpenGL;
@@ -112,6 +112,10 @@ The project is developed almost entirely by an AI assistant (Claude) with minima
 review; the maintainer sets the direction, tests each build on real work and reviews the
 behaviour and UI/UX. See [docs/PROMPT_STATS.md](docs/PROMPT_STATS.md) for how much human
 steering went into it.
+
+## Roadmap
+
+Planned and open work is in the [open enhancement issues](https://github.com/calvin-young/blender-crosscut/issues?q=is%3Aopen+label%3Aenhancement). Longer-term direction: [docs/VISION.md](docs/VISION.md). Why things are built the way they are, and what was tried and dropped: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Contributing
 
